@@ -1,0 +1,12 @@
+[project]
+name = "database-agent"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "flask>=3.1.1",
+    "openai>=1.79.0",
+    "pandas>=2.2.3",
+    "sqlalchemy>=2.0.41",
+]
