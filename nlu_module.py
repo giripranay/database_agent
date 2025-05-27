@@ -1,6 +1,20 @@
 import os
 import openai
 import json
+from mcp.server.fastmcp import FastMCP
+from dotenv import load_dotenv
+
+load_dotenv()  # load environment variables from .env
+
+# Optional: verify it’s loaded
+api_key = os.getenv("OPENAI_API_KEY")
+if not api_key:
+    raise ValueError("OPENAI_API_KEY is not set in the .env file")
+
+
+mcp = FastMCP("SQL")
+
+
 
 def nlu_module(natural_language_input):
     prompt = f"""
@@ -151,8 +165,11 @@ def generate_sql(intent_json):
         return "-- Unsupported intent"
 
 
-
+@mcp.tool()
 def nlu_to_sql(natural_language_input):
+    """ Generates SQL query from natural language.
+    
+    """
     prompt = f"""
 You are an intelligent agent that translates natural language into structured intent for database access.
 Return your answer in JSON format. Your JSON must use the following fields **when applicable**:
@@ -260,5 +277,10 @@ test = [
 # print(test_input)
 # print(query)
 
-for sentence in test:
-    print(sentence, nlu_to_sql(sentence))
+# for sentence in test:
+#     print(sentence, nlu_to_sql(sentence))
+
+
+if __name__ == "__main__":
+    # Initialize and run the server
+    mcp.run(transport='stdio')
