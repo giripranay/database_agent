@@ -71,63 +71,93 @@ class MCPMultiServerClient:
 
     async def process_query(self, query: str) -> str:
         messages: list[ChatCompletionMessageParam] = [
+            {
+            "role": "system",
+            "content": (
+                    "You are a smart assistant that can understand natural language questions and convert them into SQL using the `nlp_to_sql` tool. "
+                    "If appropriate, you will execute the generated query using the `query` tool. "
+                    "If the user only asks for the query, do not execute it—just return the generated SQL. "
+                    "You must refuse to answer anything outside of data querying. Do not answer general questions or provide information that is not relevant to SQL analysis. "
+                    "Always provide a brief summary of the result when a query is executed."
+                )
+            },
             {"role": "user", "content": query}
         ]
         tools = await self.get_all_tools()
 
+        # First call to OpenAI
         response = await self.openai.chat.completions.create(
-            model="gpt-4",
+            model="gpt-4", # Consider making this configurable
             messages=messages,
             tools=tools,
-            tool_choice="auto",
+            tool_choice="auto", 
             max_tokens=1000
         )
 
-        final_text = []
-        result = None
+        response_message = response.choices[0].message
+        messages.append(response_message) # Add assistant's reply (potentially with tool calls)
 
-        for choice in response.choices:
-            message = choice.message
-            if message.content:
-                final_text.append(message.content)
-            if message.tool_calls:
-                for tool_call in message.tool_calls:
-                    tool_name = tool_call.function.name
-                    tool_args = json.loads(tool_call.function.arguments)
+        final_llm_response_content = ""
+        tool_output_for_response = None # To store the processed tool output
 
-                    result = await self.call_tool(tool_name, tool_args)
-                    # tool_response_json = result.content[0].text
-                    raw_text = result.content[0].text
+        if response_message.tool_calls:
+            for tool_call in response_message.tool_calls:
+                tool_name = tool_call.function.name
+                tool_args_str = tool_call.function.arguments
+                try:
+                    tool_args = json.loads(tool_args_str)
+                except json.JSONDecodeError:
+                    # Handle malformed JSON from LLM if necessary, or let it raise
+                    print(f"Warning: LLM provided malformed JSON for tool arguments: {tool_args_str}")
+                    # Potentially try to recover or just return an error message
+                    # For now, let's assume it's valid or raise
+                    tool_args = json.loads(tool_args_str)
 
-                    try:
-                        json_result = json.loads(raw_text)
-                    except json.JSONDecodeError:
-                        json_result = {"output": raw_text}
 
-                    
+                print(f"Calling tool: {tool_name} with args: {tool_args}")
+                try:
+                    tool_result_mcp = await self.call_tool(tool_name, tool_args)
+                    # Assuming tool_result_mcp.content[0].text is the raw string output
+                    raw_tool_output = tool_result_mcp.content[0].text 
+                except Exception as e:
+                    print(f"Error calling tool {tool_name}: {e}")
+                    raw_tool_output = f"Error executing tool {tool_name}: {str(e)}"
+                    # You might want to make this a JSON error object too
 
-                    # messages.append({
-                    #     "role": "assistant",
-                    #     "content": f"[JSON result from tool {tool_name}: {json.dumps(tool_response_json)}]"
-                    # })
-                    # messages.append({
-                    #     "role": "user",
-                    #     "content": "Please summarize the result above."
-                    # })
-
-                    # follow_up = await self.openai.chat.completions.create(
-                    #     model="gpt-4-1106-preview",
-                    #     messages=messages,
-                    #     max_tokens=1000
-                    # )
-                    # final_text.append(follow_up.choices[0].message.content)
-                    
+                # Process the raw tool output (as you were doing)
+                try:
+                    tool_output_for_response = json.loads(raw_tool_output)
+                except json.JSONDecodeError:
+                    tool_output_for_response = {"output": raw_tool_output}
+                
+                # Append tool response to messages for the next OpenAI call
+                messages.append(
+                    {
+                        "tool_call_id": tool_call.id,
+                        "role": "tool",
+                        "name": tool_name,
+                        "content": json.dumps(tool_output_for_response), # OpenAI expects string content
+                    }
+                )
+            
+            # Second call to OpenAI to process the tool's response
+            print("Sending tool results back to OpenAI for processing...")
+            follow_up_response = await self.openai.chat.completions.create(
+                model="gpt-4", # Or "gpt-4-1106-preview" etc.
+                messages=messages,
+                max_tokens=1000 
+                # No 'tools' needed here usually, unless you want chained tool calls
+            )
+            final_llm_response_content = follow_up_response.choices[0].message.content or ""
+        else:
+            # No tool calls, use the initial response content
+            final_llm_response_content = response_message.content or ""
 
         return json.dumps({
-                    "json_result": json.dumps(json_result),
-                    "summary": "\n".join(final_text)
-                }, indent=2)
-
+            "json_result": tool_output_for_response, # This will be None if no tool was called
+            "summary": final_llm_response_content # This is now the LLM's response *after* tool use (if any)
+        }, indent=2)
+    
     async def chat_loop(self):
         print("\nMCP Multi-Server Client Started!")
         while True:
