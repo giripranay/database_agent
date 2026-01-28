@@ -1,12 +1,33 @@
 [project]
 name = "database-agent"
 version = "0.1.0"
-description = "Add your description here"
+description = "A natural language to SQL database agent using Model Context Protocol (MCP) and AI models"
 readme = "README.md"
 requires-python = ">=3.13"
-dependencies = [
-    "flask>=3.1.1",
-    "openai>=1.79.0",
-    "pandas>=2.2.3",
-    "sqlalchemy>=2.0.41",
+authors = [
+    {name = "Database Agent Team"}
 ]
+keywords = ["database", "sql", "ai", "nlp", "mcp"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.13",
+]
+dependencies = [
+    "openai>=1.79.0",
+    "google-generativeai>=0.8.0",
+    "psycopg2-binary>=2.9.0",
+    "python-dotenv>=1.0.0",
+    "mcp>=1.0.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/yourusername/database-agent"
+Repository = "https://github.com/yourusername/database-agent"
+Issues = "https://github.com/yourusername/database-agent/issues"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
